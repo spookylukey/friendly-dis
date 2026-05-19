@@ -1,0 +1,40 @@
+[project]
+name = "friendly-dis"
+version = "0.1.0"
+description = "Drop-in replacement for stdlib dis with human-friendly instruction descriptions"
+readme = "README.md"
+authors = [
+    { name = "Luke Plant", email = "luke@lukeplant.me.uk" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+friendly-dis = "friendly_dis:main"
+
+[build-system]
+requires = ["uv_build>=0.9.26,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.6.0",
+    "pyright>=1.1.409",
+    "pytest>=9.0.3",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.15.13",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+
+[tool.pyright]
+typeCheckingMode = "standard"
+pythonVersion = "3.12"
