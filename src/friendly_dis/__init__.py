@@ -32,6 +32,50 @@ def _friendly_line(instruction: _dis.Instruction) -> str:
     )
 
 
+# Sensible limits for the alignment column.
+_MIN_COMMENT_COL = 40
+_MAX_COMMENT_COL = 72
+_COMMENT_GAP = 2  # minimum spaces before the "#"
+
+
+def _compute_comment_column(line_lengths: list[int]) -> int:
+    """Pick a column to align ``# description`` comments.
+
+    Uses the 75th-percentile of instruction-line lengths so that most
+    lines align neatly while a few very long ones don't push every
+    comment far to the right.  The result is clamped to
+    ``[_MIN_COMMENT_COL, _MAX_COMMENT_COL]``.
+    """
+    if not line_lengths:
+        return _MIN_COMMENT_COL
+    sorted_lengths = sorted(line_lengths)
+    # 75th-percentile index (round up for small lists)
+    idx = min((len(sorted_lengths) * 3 + 3) // 4, len(sorted_lengths) - 1)
+    p75 = sorted_lengths[idx]
+    col = p75 + _COMMENT_GAP
+    return max(_MIN_COMMENT_COL, min(col, _MAX_COMMENT_COL))
+
+
+def _is_instruction_line(
+    line: str,
+    all_opnames: set[str],
+) -> bool:
+    """Return True if *line* looks like a disassembly instruction line."""
+    stripped = line.lstrip()
+    if not stripped:
+        return False
+    # Skip non-instruction lines
+    if (
+        stripped.startswith("ExceptionTable:")
+        or stripped.startswith("Disassembly of")
+        or stripped.startswith("Sorry:")
+        or (stripped[0].isdigit() and "to" in stripped and "->" in stripped)
+    ):
+        return False
+    tokens = stripped.split()
+    return any(token in all_opnames for token in tokens)
+
+
 def _annotate_dis_output(
     dis_text: str,
     instructions: list[_dis.Instruction],
@@ -39,50 +83,41 @@ def _annotate_dis_output(
     """Append friendly descriptions to each instruction line in *dis_text*.
 
     We match instruction lines by finding the opcode name in each line and
-    correlating with the instruction list in order.
+    correlating with the instruction list in order.  Comments are aligned
+    to a common column computed from the median line length.
     """
     lines = dis_text.split("\n")
-    # Build a set of all known opcode names for matching
     all_opnames = set(_dis.opname) | {"CACHE"}
 
+    # First pass: identify instruction lines and collect their lengths so
+    # we can choose a good alignment column.
+    is_instr: list[bool] = []
+    instr_line_lengths: list[int] = []
+    for line in lines:
+        hit = _is_instruction_line(line, all_opnames)
+        is_instr.append(hit)
+        if hit:
+            instr_line_lengths.append(len(line.rstrip()))
+
+    comment_col = _compute_comment_column(instr_line_lengths)
+
+    # Second pass: annotate instruction lines.
     result_lines: list[str] = []
     instr_idx = 0
 
-    for line in lines:
-        if not line.strip():
-            # Empty / blank separator line
+    for line, hit in zip(lines, is_instr):
+        if not hit:
             result_lines.append(line)
             continue
 
-        # Check if this is an instruction line (contains an opcode name)
-        # Instruction lines have the form:
-        # [lineno] [-->] [>>] offset OPNAME [arg] [(argrepr)]
-        # Non-instruction lines: "ExceptionTable:", "  N to M -> T [D]", "Disassembly of ..."
-        found_opname = False
-        stripped = line.lstrip()
-        # Skip ExceptionTable lines and headers
-        if (
-            stripped.startswith("ExceptionTable:")
-            or stripped.startswith("Disassembly of")
-            or stripped.startswith("Sorry:")
-            or (stripped and stripped[0].isdigit() and "to" in stripped and "->" in stripped)
-        ):
-            result_lines.append(line)
-            continue
-
-        # Try to find an opcode in this line
-        tokens = stripped.split()
-        for token in tokens:
-            if token in all_opnames:
-                found_opname = True
-                break
-
-        if found_opname and instr_idx < len(instructions):
+        if instr_idx < len(instructions):
             instr = instructions[instr_idx]
             desc = _friendly_line(instr)
             instr_idx += 1
             if desc:
-                result_lines.append(f"{line}    # {desc}")
+                rstripped = line.rstrip()
+                padding = max(_COMMENT_GAP, comment_col - len(rstripped))
+                result_lines.append(f"{rstripped}{' ' * padding}# {desc}")
             else:  # pragma: no cover — describe() always returns non-empty
                 result_lines.append(line)
         else:

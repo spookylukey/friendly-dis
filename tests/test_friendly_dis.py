@@ -13,7 +13,12 @@ from unittest.mock import patch
 import pytest
 
 from friendly_dis import (
+    _COMMENT_GAP,
+    _MAX_COMMENT_COL,
+    _MIN_COMMENT_COL,
     _annotate_dis_output,
+    _compute_comment_column,
+    _is_instruction_line,
     _try_compile,
     dis,
     disassemble,
@@ -184,6 +189,96 @@ class TestDisassemble:
 # ---------------------------------------------------------------------------
 # _annotate_dis_output tests
 # ---------------------------------------------------------------------------
+
+
+class TestCommentAlignment:
+    """Tests for the column-alignment logic."""
+
+    def test_compute_column_empty(self) -> None:
+        assert _compute_comment_column([]) == _MIN_COMMENT_COL
+
+    def test_compute_column_clamps_low(self) -> None:
+        # Very short lines should still hit _MIN_COMMENT_COL
+        assert _compute_comment_column([5, 6, 7]) == _MIN_COMMENT_COL
+
+    def test_compute_column_clamps_high(self) -> None:
+        # Very long lines should be capped at _MAX_COMMENT_COL
+        assert _compute_comment_column([200, 210, 220]) == _MAX_COMMENT_COL
+
+    def test_compute_column_uses_p75(self) -> None:
+        # The 75th percentile controls the column, so a few very long
+        # outliers don't dominate.
+        lengths = [30, 32, 34, 36, 38, 200, 250]
+        col = _compute_comment_column(lengths)
+        # p75 is 200, which is capped to _MAX_COMMENT_COL
+        assert col == _MAX_COMMENT_COL
+
+    def test_compute_column_normal_range(self) -> None:
+        # Typical lengths: p75 = 50, + gap = 52
+        lengths = [35, 38, 40, 42, 45, 48, 50, 52]
+        col = _compute_comment_column(lengths)
+        assert _MIN_COMMENT_COL <= col <= _MAX_COMMENT_COL
+
+    def test_is_instruction_line_true(self) -> None:
+        import dis as _dis
+
+        all_opnames = set(_dis.opname) | {"CACHE"}
+        assert _is_instruction_line("  1           LOAD_CONST               0 (1)", all_opnames)
+
+    def test_is_instruction_line_false_empty(self) -> None:
+        import dis as _dis
+
+        all_opnames = set(_dis.opname) | {"CACHE"}
+        assert not _is_instruction_line("", all_opnames)
+        assert not _is_instruction_line("   ", all_opnames)
+
+    def test_is_instruction_line_false_header(self) -> None:
+        import dis as _dis
+
+        all_opnames = set(_dis.opname) | {"CACHE"}
+        assert not _is_instruction_line("Disassembly of foo:", all_opnames)
+        assert not _is_instruction_line("ExceptionTable:", all_opnames)
+        assert not _is_instruction_line("Sorry: something", all_opnames)
+
+    def test_is_instruction_line_false_exception_entry(self) -> None:
+        import dis as _dis
+
+        all_opnames = set(_dis.opname) | {"CACHE"}
+        assert not _is_instruction_line("  2 to 10 -> 12 [0]", all_opnames)
+
+    def test_comments_aligned(self) -> None:
+        """Most description comments in a simple function should start at the same column."""
+        output = _capture_dis("x = 1; y = 2")
+        comment_cols = []
+        for line in output.splitlines():
+            idx = line.find("# ")
+            if idx >= 0:
+                comment_cols.append(idx)
+        assert len(comment_cols) > 1
+        # The majority of comments should share the same column
+        from collections import Counter
+
+        most_common_col, count = Counter(comment_cols).most_common(1)[0]
+        assert count >= len(comment_cols) - 1, f"Expected most comments at col {most_common_col}, got {comment_cols}"
+
+    def test_long_lines_get_minimum_gap(self) -> None:
+        """Even very long lines should have at least _COMMENT_GAP spaces before #."""
+
+        def func_with_long_names(
+            very_long_variable_name_a: int = 0,
+            very_long_variable_name_b: int = 0,
+        ) -> int:
+            return very_long_variable_name_a + very_long_variable_name_b
+
+        output = _capture_dis(func_with_long_names)
+        for line in output.splitlines():
+            idx = line.find("# ")
+            if idx < 0:
+                continue
+            # Find the last non-space char before the "# "
+            before = line[:idx].rstrip()
+            gap = idx - len(before)
+            assert gap >= _COMMENT_GAP, f"Gap too small ({gap}): {line!r}"
 
 
 class TestAnnotateDisOutput:
