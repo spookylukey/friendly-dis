@@ -34,8 +34,8 @@ def _friendly_line(instruction: _dis.Instruction) -> str:
 
 # Sensible limits for the alignment column.
 _MIN_COMMENT_COL = 40
-_MAX_COMMENT_COL = 72
-_COMMENT_GAP = 2  # minimum spaces before the "#"
+_MAX_COMMENT_COL = 80
+_COMMENT_GAP = 5  # minimum spaces before the "#"
 
 
 def _compute_comment_column(line_lengths: list[int]) -> int:
