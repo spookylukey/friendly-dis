@@ -45,17 +45,17 @@ echo "x = 1" | python -m friendly_dis
 ## Example output
 
 ```
-  0           RESUME                   0    # Internal: resume execution of a code object
+  0           RESUME                   0         # Internal: resume execution of a code object
 
-  1           LOAD_SMALL_INT           1    # Load small integer 1 onto the stack
-              STORE_NAME               0 (x)    # Store top of stack into name 'x'
-              LOAD_NAME                1 (print)    # Load name 'print' onto the stack
-              PUSH_NULL    # Push a NULL onto the stack
-              LOAD_NAME                0 (x)    # Load name 'x' onto the stack
-              CALL                     1    # Call function with 1 argument
-              POP_TOP    # Remove the top of stack
-              LOAD_CONST               1 (None)    # Load constant None onto the stack
-              RETURN_VALUE    # Return the top of stack to the caller
+  1           LOAD_SMALL_INT           1         # Load small integer 1 onto the stack
+              STORE_NAME               0 (x)     # Store top of stack into name 'x'
+              LOAD_NAME                1 (print)  # Load name 'print' onto the stack
+              PUSH_NULL                          # Push a NULL onto the stack
+              LOAD_NAME                0 (x)     # Load name 'x' onto the stack
+              CALL                     1         # Call function with 1 argument
+              POP_TOP                            # Remove the top of stack
+              LOAD_CONST               1 (None)  # Load constant None onto the stack
+              RETURN_VALUE                       # Return the top of stack to the caller
 ```
 
 ## API
