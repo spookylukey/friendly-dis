@@ -74,3 +74,8 @@ Supports CPython 3.12+, including 3.14's new opcodes and specialized instruction
 ## License
 
 MIT
+
+## History
+
+This project was created almost entirely by a coding agent, with little human
+checking. Use at own risk.
